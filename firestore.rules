@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBoundedStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 500));
+    }
+
+    function isValidIncident(data, incidentId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'bank', 'title', 'serviceName', 'environment',
+          'severity', 'incident', 'outcome', 'memoryRetained', 'evidenceCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'bank', 'title', 'serviceName', 'environment',
+          'severity', 'incident', 'symptoms', 'errorLogs', 'deploymentInfo',
+          'occurredAt', 'outcome', 'confirmedCause', 'correctiveAction',
+          'verificationResult', 'lessonsLearned', 'memoryRetained',
+          'evidenceCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == incidentId
+        && isValidString(data.ownerId, 1, 128)
+        && data.ownerId == request.auth.uid
+        && data.bank in ['workspace', 'demo']
+        && isValidString(data.title, 1, 240)
+        && isValidString(data.serviceName, 1, 120)
+        && isValidString(data.environment, 1, 60)
+        && data.severity in ['P1', 'P2', 'P3', 'P4']
+        && isValidString(data.incident, 1, 4000)
+        && isValidOptionalString(data, 'symptoms', 2000)
+        && isValidOptionalString(data, 'errorLogs', 4000)
+        && isValidOptionalString(data, 'deploymentInfo', 1000)
+        && isValidOptionalString(data, 'occurredAt', 64)
+        && data.outcome in ['open', 'resolved', 'partial', 'failed', 'investigating']
+        && isValidOptionalString(data, 'confirmedCause', 2000)
+        && isValidOptionalString(data, 'correctiveAction', 2000)
+        && isValidOptionalString(data, 'verificationResult', 2000)
+        && isValidOptionalString(data, 'lessonsLearned', 2000)
+        && data.memoryRetained is bool
+        && data.evidenceCount is number
+        && data.evidenceCount >= 0
+        && data.evidenceCount <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRunbook(data, runbookId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'status', 'services', 'symptoms',
+          'diagnosticSteps', 'resolutionProcedure', 'verificationChecklist',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'status', 'services', 'symptoms',
+          'prerequisites', 'diagnosticSteps', 'resolutionProcedure',
+          'verificationChecklist', 'rollbackConsiderations',
+          'relatedIncidentIds', 'approvedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == runbookId
+        && isValidString(data.ownerId, 1, 128)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 240)
+        && data.status in ['draft', 'approved']
+        && isValidBoundedStringList(data.services, 10)
+        && isValidBoundedStringList(data.symptoms, 10)
+        && isValidOptionalString(data, 'prerequisites', 2000)
+        && isValidBoundedStringList(data.diagnosticSteps, 20)
+        && isValidBoundedStringList(data.resolutionProcedure, 20)
+        && isValidBoundedStringList(data.verificationChecklist, 15)
+        && isValidOptionalString(data, 'rollbackConsiderations', 2000)
+        && (!('relatedIncidentIds' in data) || isValidBoundedStringList(data.relatedIncidentIds, 10))
+        && isValidOptionalString(data, 'approvedBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isSignedIn()
+        && isValidId(incidentId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(incidentId)
+        && isValidIncident(incoming(), incidentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(incidentId)
+        && isValidIncident(incoming(), incidentId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().outcome != 'resolved'
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'outcome', 'confirmedCause', 'correctiveAction',
+            'verificationResult', 'lessonsLearned', 'memoryRetained', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(incidentId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /runbooks/{runbookId} {
+      allow get: if isSignedIn()
+        && isValidId(runbookId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(runbookId)
+        && isValidRunbook(incoming(), runbookId)
+        && incoming().status == 'draft'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(runbookId)
+        && isValidRunbook(incoming(), runbookId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'draft'
+            && incoming().status == 'approved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'updatedAt'])
+          )
+          || (
+            existing().status == 'draft'
+            && incoming().status == 'draft'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'services', 'symptoms', 'prerequisites',
+              'diagnosticSteps', 'resolutionProcedure', 'verificationChecklist',
+              'rollbackConsiderations', 'relatedIncidentIds', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(runbookId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "Incident": {
+      "title": "Incident",
+      "description": "An engineering incident investigation record with redacted operational context and human-confirmed outcome.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique incident identifier (e.g. INC-907F9F)"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the engineer who created the incident"
+        },
+        "bank": {
+          "type": "string",
+          "enum": ["workspace", "demo"],
+          "description": "Memory bank scope"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["P1", "P2", "P3", "P4"]
+        },
+        "incident": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "symptoms": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "errorLogs": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "deploymentInfo": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "occurredAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["open", "resolved", "partial", "failed", "investigating"]
+        },
+        "confirmedCause": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "correctiveAction": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "verificationResult": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "lessonsLearned": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "memoryRetained": {
+          "type": "boolean"
+        },
+        "evidenceCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "bank",
+        "title",
+        "serviceName",
+        "environment",
+        "severity",
+        "incident",
+        "outcome",
+        "memoryRetained",
+        "evidenceCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Runbook": {
+      "title": "Runbook",
+      "description": "An operational troubleshooting runbook drafted from confirmed incidents and approved by an engineer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "approved"]
+        },
+        "services": {
+          "type": "array",
+          "description": "Applicable service names (max 10)"
+        },
+        "symptoms": {
+          "type": "array",
+          "description": "Relevant symptom signatures (max 10)"
+        },
+        "prerequisites": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "diagnosticSteps": {
+          "type": "array",
+          "description": "Diagnostic steps (max 20)"
+        },
+        "resolutionProcedure": {
+          "type": "array",
+          "description": "Resolution steps (max 20)"
+        },
+        "verificationChecklist": {
+          "type": "array",
+          "description": "Verification steps (max 15)"
+        },
+        "rollbackConsiderations": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "relatedIncidentIds": {
+          "type": "array",
+          "description": "Linked incident IDs (max 10)"
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "status",
+        "services",
+        "symptoms",
+        "diagnosticSteps",
+        "resolutionProcedure",
+        "verificationChecklist",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Engineer-owned incident investigation records synced for cross-session persistence."
+    },
+    "/runbooks/{runbookId}": {
+      "schema": { "$ref": "#/entities/Runbook" },
+      "description": "Engineer-owned operational runbooks (draft and human-approved)."
+    }
+  }
+}

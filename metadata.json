@@ -1,0 +1,5 @@
+{
+  "name": "OpsMemory AI",
+  "description": "Incident response dashboard with memory recall, outcome tracking, and suggested investigation checks.",
+  "requestFramePermissions": []
+}

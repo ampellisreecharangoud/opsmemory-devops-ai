@@ -1,0 +1,83 @@
+[
+  {
+    "scenario": 1,
+    "title": "Checkout 503 & DB Connection Pool Exhaustion under Sustained Load",
+    "service": "checkout-service",
+    "environment": "staging",
+    "severity": "P1",
+    "incident": "Checkout API in staging began returning HTTP 503 and timing out on PostgreSQL connections after 35 minutes of sustained load testing (420 req/s). No deployments occurred in the past 48 hours.",
+    "symptoms": "HTTP 503 Service Unavailable, p99 latency > 30s, DB pool active=50/50 idle=0",
+    "errorLogs": "ERROR [checkout-service] HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=84)",
+    "deploymentInfo": "No recent deployments (v2.14.0 running stably for 4 days).",
+    "suggestedConfirmedOutcome": {
+      "cause": "Failed payment retry handler exited early without releasing checked-out DB connections in the finally block.",
+      "fix": "Released DB connections inside the error cleanup finally block and added maxLifetime=1800000ms.",
+      "failedAttempts": "Restarting checkout pods only masked the leak for 20 minutes; raising pool ceiling to 80 still exhausted.",
+      "outcome": "resolved"
+    }
+  },
+  {
+    "scenario": 2,
+    "title": "Recurring Checkout DB Timeout During Flash-Sale Replay",
+    "service": "checkout-service",
+    "environment": "staging",
+    "severity": "P1",
+    "incident": "Checkout requests in staging are again returning HTTP 503 and database connection timeouts after 25 minutes of flash-sale traffic replay. Active connections climbed steadily to 50/50.",
+    "symptoms": "HTTP 503 Service Unavailable, HikariPool connection timeout, active=50/50 waiting=62",
+    "errorLogs": "ERROR [checkout-service] HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=62)",
+    "deploymentInfo": "No recent deployment since v2.14.2; surge traffic triggered promo-code error path.",
+    "suggestedConfirmedOutcome": {
+      "cause": "Promo-code validation rollback path missed the connection release helper used in payment retries.",
+      "fix": "Wrapped promo-code DB query in shared try/finally connection wrapper and added leakDetectionThreshold=15000ms.",
+      "outcome": "resolved"
+    }
+  },
+  {
+    "scenario": 3,
+    "title": "Checkout DB Connection Timeout on First Request After Deployment",
+    "service": "checkout-service",
+    "environment": "staging",
+    "severity": "P1",
+    "incident": "Immediately after deploying checkout-service v2.15.0, the very first request failed with a database connection timeout. Pool shows active=0 and pods fail readiness probes on startup.",
+    "symptoms": "First request DB timeout immediately after deploy, active=0/50, readiness probe failing",
+    "errorLogs": "ERROR [checkout-service] HikariPool-1 - Exception during pool initialization: Connection refused to db-staging-02.internal:5432",
+    "deploymentInfo": "Deployed v2.15.0 2 minutes ago with Terraform update changing DB_HOST to db-staging-02.internal.",
+    "suggestedConfirmedOutcome": {
+      "cause": "Security group ingress rule for staging DB cluster was not updated for new subnet CIDR after v2.15.0 deploy.",
+      "fix": "Rolled back Terraform DB_HOST config to verified endpoint and updated staging DB security group.",
+      "outcome": "resolved"
+    }
+  },
+  {
+    "scenario": 4,
+    "title": "Order Worker Pods CrashLoopBackOff with Exit Code 137 (OOMKilled)",
+    "service": "order-worker",
+    "environment": "production",
+    "severity": "P2",
+    "incident": "Order fulfillment worker pods restart every 18 minutes with Kubernetes OOMKilled (Exit Code 137) while processing invoice PDF batches. RSS grows linearly from 420MB to 2Gi.",
+    "symptoms": "Exit Code 137 OOMKilled, RSS climbs linearly to 2Gi limit, CrashLoopBackOff",
+    "errorLogs": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory | container terminated: OOMKilled (exit 137)",
+    "deploymentInfo": "Deployed v3.4.0 6 hours ago enabling in-memory PDF template caching.",
+    "suggestedConfirmedOutcome": {
+      "cause": "Unbounded in-memory Map cached rendered PDF buffers keyed by orderId without eviction.",
+      "fix": "Replaced unbounded Map with bounded LRU cache (max 200 items, 5m TTL) and streamed buffers to storage.",
+      "outcome": "resolved"
+    }
+  },
+  {
+    "scenario": 5,
+    "title": "Auth Gateway Returning HTTP 401 Invalid Signature After Key Rotation",
+    "service": "auth-gateway",
+    "environment": "production",
+    "severity": "P2",
+    "incident": "API clients receive HTTP 401 Unauthorized (invalid token signature) on /v1/sessions after scheduled JWKS signing key rotation. Database health and latency are completely normal.",
+    "symptoms": "HTTP 401 Unauthorized, JWKS key ID not found, zero DB errors",
+    "errorLogs": "WARN [auth-gateway] JWT verification failed: kid=\"key-2026-04\" not found in cached JWKS set",
+    "deploymentInfo": "No code deploy; automated KMS JWKS rotation ran 4 minutes ago.",
+    "suggestedConfirmedOutcome": {
+      "cause": "Auth gateway cached JWKS keys for 24 hours without refetching on unknown kid.",
+      "fix": "Triggered JWKS cache refresh and enabled background refresh on unknown kid with rate limiting.",
+      "outcome": "resolved"
+    }
+  }
+]
